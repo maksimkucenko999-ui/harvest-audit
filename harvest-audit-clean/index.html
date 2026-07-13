@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pro Harvest Audit Dashboard</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <!-- ShpJS -->
+    <script src="https://unpkg.com/shpjs@4.0.4/dist/shp.min.js"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; letter-spacing: -0.01em; background: #05070a; margin: 0; }
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; height: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+        .leaflet-container { background: #05070a !important; }
+        .leaflet-control-attribution {
+          background: rgba(10,12,20,0.6) !important;
+          color: #64748b !important;
+          font-size: 8px !important;
+        }
+        .leaflet-control-attribution a { color: #94a3b8 !important; }
+        
+        .map-tooltip-frame {
+          background: #0f172a !important;
+          border: 1.5px solid rgba(255, 255, 255, 0.2) !important;
+          border-radius: 8px !important;
+          box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8) !important;
+          padding: 0 !important;
+          opacity: 1 !important;
+        }
+
+        .custom-popup { padding: 10px 16px; min-width: 150px; }
+        .popup-header { font-size: 11px; color: #94a3b8; font-weight: 900; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 2px; }
+        .popup-body { display: flex; align-items: baseline; gap: 6px; }
+        .popup-value { font-size: 22px; font-weight: 900; color: #ffffff; line-height: 1; }
+        .popup-unit { font-size: 11px; color: #ffffff; font-weight: 800; opacity: 0.4; text-transform: uppercase; }
+
+        .yield-sticker {
+          background: rgba(15, 23, 42, 0.9);
+          backdrop-filter: blur(8px);
+          -webkit-backdrop-filter: blur(8px);
+          border: 1px solid rgba(255, 255, 255, 0.15);
+          color: #ffffff;
+          padding: 3px 8px;
+          border-radius: 6px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: auto;
+          min-width: fit-content;
+          white-space: nowrap;
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+          pointer-events: auto;
+          animation: stickerPop 0.2s ease-out;
+        }
+
+        @keyframes stickerPop {
+          from { transform: scale(0.9); opacity: 0; }
+          to { transform: scale(1); opacity: 1; }
+        }
+        
+        .sticker-inner { display: flex; align-items: baseline; }
+        .sticker-val { font-size: 11px; font-weight: 900; line-height: 1.1; letter-spacing: -0.01em; }
+        
+        .dot-marker-icon { background: none !important; border: none !important; }
+        .dot-marker {
+          width: 6px;
+          height: 6px;
+          background: #ff3b3b;
+          border: 1.2px solid white;
+          border-radius: 50%;
+          box-shadow: 0 0 6px rgba(255, 59, 59, 0.6);
+        }
+
+        .custom-sticker-icon { background: none !important; border: none !important; width: auto !important; height: auto !important; }
+    </style>
+</head>
+<body class="flex flex-col h-screen overflow-hidden text-slate-300">
+
+    <!-- Header -->
+    <header class="h-16 border-b border-white/5 flex items-center justify-between px-6 bg-[#0a0c14] z-[1001] shrink-0">
+        <div class="flex items-center gap-6">
+            <div class="flex items-center gap-4">
+                <div class="p-2.5 bg-[#10b981] rounded-xl shadow-[0_0_15px_rgba(16,185,129,0.3)]">
+                    <i data-lucide="tractor" class="w-5 h-5 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-sm font-black tracking-widest text-white uppercase leading-none">Pro Harvest Audit</h1>
+                    <p class="text-[10px] text-[#10b981] font-bold uppercase mt-1 tracking-widest">Analytics Dashboard</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <div class="bg-white/5 px-2.5 py-1 rounded-lg border border-white/5 flex items-center gap-2 h-10">
+                    <i data-lucide="calendar" class="w-3.5 h-3.5 text-[#10b981] shrink-0"></i>
+                    <div class="min-w-0">
+                        <span class="text-[7px] font-bold text-slate-500 uppercase tracking-widest block leading-none">Дата роботи</span>
+                        <input type="date" id="auditDate" class="bg-transparent text-white font-bold text-[10px] focus:outline-none w-[110px] cursor-pointer mt-0.5" />
+                    </div>
+                </div>
+                <div class="bg-white/5 px-2.5 py-1 rounded-lg border border-white/5 flex items-center gap-2 h-10">
+                    <i data-lucide="map-pin" class="w-3.5 h-3.5 text-blue-400 shrink-0"></i>
+                    <div class="min-w-0">
+                        <span class="text-[7px] font-bold text-slate-500 uppercase tracking-widest block leading-none">Номер поля</span>
+                        <input type="text" id="fieldNumber" class="bg-transparent text-white font-bold text-[10px] focus:outline-none w-[250px] placeholder-slate-600 block mt-1" placeholder="Введіть №" />
+                    </div>
+                </div>
+                <div class="bg-white/5 px-2.5 py-1 rounded-lg border border-white/5 flex items-center gap-2 h-10">
+                    <i data-lucide="sprout" class="w-3.5 h-3.5 text-[#a3e635] shrink-0"></i>
+                    <div class="min-w-0">
+                        <span class="text-[7px] font-bold text-slate-500 uppercase tracking-widest block leading-none">Культура</span>
+                        <input type="text" id="cropName" class="bg-transparent text-white font-bold text-[10px] focus:outline-none w-[140px] placeholder-slate-600 block mt-1" placeholder="Не визначено" />
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="flex items-center gap-4">
+            <button id="btnAiAudit" style="display: none;" class="bg-[#7c3aed] hover:bg-[#8b5cf6] text-white px-5 py-2.5 rounded-full flex items-center gap-2 shadow-lg transition-all active:scale-95 disabled:opacity-50">
+               <i data-lucide="sparkles" class="w-4 h-4 icon-normal"></i>
+               <i data-lucide="loader-2" class="w-4 h-4 animate-spin icon-loading hidden"></i>
+               <span class="text-[11px] font-black uppercase">Технічний Аудит AI</span>
+            </button>
+            <div class="h-8 w-px bg-white/10 mx-1"></div>
+            <button id="btnToggleMode" class="bg-transparent border-white/10 text-slate-400 px-4 py-2.5 rounded-lg text-[10px] font-black uppercase transition-all border">
+                Карта
+            </button>
+            <button id="btnImport" class="bg-white hover:bg-slate-100 text-black px-5 py-2.5 rounded-lg text-[11px] font-black uppercase shadow-xl transition-all">Імпорт</button>
+            <input type="file" id="fileInput" class="hidden" accept=".zip,.json,.geojson" />
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <div class="flex flex-1 relative overflow-hidden">
+        
+        <!-- Sidebar -->
+        <aside class="w-[400px] bg-[#0a0c14] border-r border-white/5 p-3 z-[1001] flex flex-col gap-3 overflow-hidden">
+            
+            <div id="worstLeaderContainer" style="display: none;" class="bg-[#2d1212]/60 rounded-lg border border-red-500/20 px-3 py-2 shadow-xl shrink-0 flex items-center justify-between">
+                <div class="flex items-center gap-2 overflow-hidden">
+                    <i data-lucide="alert-octagon" class="w-3.5 h-3.5 text-red-400 shrink-0"></i>
+                    <p id="worstLeaderText" class="text-[10px] font-black text-white truncate uppercase"></p>
+                </div>
+                <div id="worstLeaderValue" class="text-[14px] font-black text-[#ff0000] drop-shadow-[0_0_8px_rgba(255,0,0,0.3)] shrink-0 ml-2"></div>
+            </div>
+
+            <div class="bg-white/5 rounded-lg border border-white/5 flex flex-col flex-1 min-h-0 shadow-2xl overflow-hidden">
+                <div class="p-3 bg-black/30 flex items-center justify-between border-b border-white/5 shrink-0">
+                    <div class="text-[9px] font-black uppercase text-slate-400 flex items-center gap-2 tracking-widest">
+                        <i data-lucide="arrow-down-wide-narrow" class="w-3.5 h-3.5 text-blue-400"></i> Рейтинг якості
+                    </div>
+                    <button id="btnSelectAll" class="px-2.5 py-0.5 rounded text-[8px] font-black uppercase bg-[#10b981] text-black shadow-lg shadow-green-500/20">Усі</button>
+                </div>
+                
+                <div id="machineList" class="flex-1 overflow-y-auto custom-scrollbar">
+                    <!-- Machines will be injected here -->
+                </div>
+            </div>
+
+            <div class="bg-white/5 rounded-lg p-3 border border-white/5 shrink-0">
+                <div class="flex items-center gap-4">
+                    <div class="text-[8px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1.5 shrink-0">
+                        <i data-lucide="filter" class="w-3 h-3 text-blue-400"></i> Фільтр
+                    </div>
+                    <div class="flex-1 grid grid-cols-2 gap-2">
+                        <input type="number" step="0.1" id="lowerLimit" class="bg-black/60 border border-white/10 rounded px-2 py-1 text-[11px] font-black text-white" placeholder="Min" />
+                        <input type="number" step="0.1" id="upperLimit" class="bg-black/60 border border-white/10 rounded px-2 py-1 text-[11px] font-black text-white" placeholder="Max" />
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Map Area -->
+        <main class="flex-1 relative bg-black">
+            <div id="map" class="absolute inset-0 z-0"></div>
+            
+            <button id="btnClearStickers" style="display: none;" class="absolute top-4 left-4 z-[1000] bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded-lg shadow-xl text-[10px] font-black uppercase flex items-center gap-2 border border-red-400 transition-all active:scale-95">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Очистити стікери
+            </button>
+
+            <div id="fieldStatsPanel" style="display: none;" class="absolute bottom-4 left-4 z-[1000] bg-[#0a0c14]/90 backdrop-blur-xl px-4 py-2.5 rounded-xl border border-white/10 shadow-2xl flex items-center gap-6 pointer-events-none">
+                <div class="flex items-center gap-2 pr-4 border-r border-white/10">
+                    <i data-lucide="info" class="w-3.5 h-3.5 text-[#10b981]"></i>
+                    <span class="text-[8px] font-black text-white uppercase tracking-widest">Статистика поля</span>
+                </div>
+                <div class="flex items-center gap-6">
+                    <div class="flex flex-col">
+                        <span class="text-[7px] font-bold text-slate-500 uppercase tracking-tighter">Сер. Урожайність</span>
+                        <div class="flex items-baseline gap-1"><span id="statsAvg" class="text-sm font-black text-white">0.00</span><span class="text-[7px] font-bold text-slate-500 uppercase">т/га</span></div>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="text-[7px] font-bold text-slate-500 uppercase tracking-tighter">CV Поля</span>
+                        <div class="flex items-baseline"><span id="statsCv" class="text-sm font-black text-[#00ff00]">0.0%</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="legendPanel" style="display: none;" class="absolute bottom-4 right-4 z-[1000] bg-[#0a0c14]/90 backdrop-blur-xl px-4 py-3 rounded-xl border border-white/10 shadow-2xl min-w-[220px]">
+                <div class="flex items-center justify-between mb-2">
+                   <span class="text-[8px] font-black text-slate-400 uppercase tracking-widest">Розшифровка кольорів</span>
+                   <span id="legendTitle" class="text-[7px] font-bold text-[#10b981] uppercase">Шкала Врожайності</span>
+                </div>
+                <div id="legendBar" class="h-2 w-full rounded-full mb-1.5"></div>
+                <div class="flex justify-between items-center text-[10px] font-black text-white">
+                   <span id="legendMin">0.3</span>
+                   <span class="text-[8px] text-slate-500 font-bold px-2 py-0.5 bg-white/5 rounded uppercase">т/га</span>
+                   <span id="legendMax">3.5</span>
+                </div>
+            </div>
+
+            <!-- AI Modal -->
+            <div id="aiModal" style="display: none;" class="absolute inset-0 z-[2000] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 md:p-6 overflow-hidden">
+                <div class="bg-[#0f111a] border border-white/10 rounded-3xl w-full max-w-6xl h-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+                    <div class="p-5 border-b border-white/5 flex items-center justify-between bg-black/20 shrink-0">
+                        <div class="flex items-center gap-3">
+                            <i data-lucide="settings-2" class="w-5 h-5 text-[#7c3aed]"></i>
+                            <h2 class="text-[12px] font-black uppercase text-white tracking-[0.2em]">Технічний звіт штучного інтелекту</h2>
+                        </div>
+                        <button id="btnCloseModal" class="p-2 hover:bg-white/10 rounded-full transition-colors text-slate-400">
+                            <i data-lucide="x" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                    <div class="p-6 md:p-10 overflow-y-auto custom-scrollbar bg-[#0f111a] flex-1">
+                        <div class="max-w-4xl mx-auto pb-10">
+                            <div id="aiLoading" class="flex flex-col items-center justify-center py-20 gap-4" style="display: none;">
+                                <i data-lucide="loader-2" class="w-10 h-10 text-[#7c3aed] animate-spin"></i>
+                                <p class="text-sm font-black uppercase tracking-wider text-slate-400 animate-pulse">Отримуємо відповідь з нейромережі...</p>
+                            </div>
+                            <div id="aiContent"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // --- CONSTANTS & CONFIG ---
+        // AI-запити йдуть через серверний Netlify Function проксі (/.netlify/functions/gemini-proxy),
+        // який тримає GEMINI_API_KEY як env-змінну на сервері. Ключ ніколи не потрапляє в браузер.
+        const AI_PROXY_URL = "/.netlify/functions/gemini-proxy";
+
+        const RD_YL_GN = [
+            { val: 0, hex: '#ff0000' }, { val: 0.2, hex: '#ff4d4d' }, 
+            { val: 0.4, hex: '#ffa500' }, { val: 0.6, hex: '#ffff00' },
+            { val: 0.8, hex: '#7cfc00' }, { val: 1, hex: '#00ff00' }
+        ];
+
+        const AUDIT_PALETTE = [
+            { val: 0, hex: '#ff0000' }, { val: 0.3, hex: '#ffa94d' },
+            { val: 0.5, hex: '#e9ecef' }, { val: 0.8, hex: '#4dabf7' },
+            { val: 1, hex: '#1864ab' }
+        ];
+
+        const CROP_TRANSLATIONS = {
+            'sunflower': 'Соняшник', 'wheat': 'Пшениця', 'winter wheat': 'Пшениця озима',
+            'spring wheat': 'Пшениця яра', 'corn': 'Кукурудза', 'maize': 'Кукурудза',
+            'soybean': 'Соя', 'soybeans': 'Соя', 'barley': 'Ячмінь', 'winter barley': 'Ячмінь озимий',
+            'spring barley': 'Ячмінь ярий', 'rapeseed': 'Ріпак', 'canola': 'Ріпак',
+            'peas': 'Горох', 'rye': 'Жито', 'oats': 'Овес', 'sugar beet': 'Буряк цукровий',
+            'sorghum': 'Сорго', 'millet': 'Просо', 'flax': 'Льон', 'mustard': 'Гірчиця'
+        };
+
+        const translateCrop = (name) => {
+            if (!name) return "";
+            const key = String(name).trim().toLowerCase();
+            return CROP_TRANSLATIONS[key] || String(name).trim();
+        };
+
+        const formatMachineName = (name) => {
+            if (!name) return "N/A";
+            const nameStr = String(name);
+            const match = nameStr.match(/\(([^)]+)\)/);
+            return match ? match[1] : nameStr;
+        };
+
+        // --- STATE ---
+        const state = {
+            geoData: null,
+            activeField: "",
+            machines: [],
+            selectedMachine: "all",
+            machineField: "",
+            auditMode: false,
+            auditDate: "2026-07-08",
+            fieldNumber: "Поле №12",
+            cropName: "",
+            stats: { min: 0.3, max: 3.5, avg: 0, count: 0, cv: 0 },
+            lowerLimit: 0.3,
+            upperLimit: 3.5,
+            hasStickers: false,
+            machineAnalysis: [],
+            fieldLeaders: { top: null, worst: null }
+        };
+
+        // --- LEAFLET GLOBALS ---
+        let mapInstance = null;
+        let geojsonLayer = null;
+        let stickerLayer = null;
+
+        // --- DOM ELEMENTS ---
+        const els = {
+            auditDate: document.getElementById('auditDate'),
+            fieldNumber: document.getElementById('fieldNumber'),
+            cropName: document.getElementById('cropName'),
+            lowerLimit: document.getElementById('lowerLimit'),
+            upperLimit: document.getElementById('upperLimit'),
+            btnImport: document.getElementById('btnImport'),
+            fileInput: document.getElementById('fileInput'),
+            btnToggleMode: document.getElementById('btnToggleMode'),
+            btnAiAudit: document.getElementById('btnAiAudit'),
+            machineList: document.getElementById('machineList'),
+            btnSelectAll: document.getElementById('btnSelectAll'),
+            worstLeaderContainer: document.getElementById('worstLeaderContainer'),
+            worstLeaderText: document.getElementById('worstLeaderText'),
+            worstLeaderValue: document.getElementById('worstLeaderValue'),
+            btnClearStickers: document.getElementById('btnClearStickers'),
+            fieldStatsPanel: document.getElementById('fieldStatsPanel'),
+            statsAvg: document.getElementById('statsAvg'),
+            statsCv: document.getElementById('statsCv'),
+            legendPanel: document.getElementById('legendPanel'),
+            legendTitle: document.getElementById('legendTitle'),
+            legendBar: document.getElementById('legendBar'),
+            legendMin: document.getElementById('legendMin'),
+            legendMax: document.getElementById('legendMax'),
+            aiModal: document.getElementById('aiModal'),
+            btnCloseModal: document.getElementById('btnCloseModal'),
+            aiLoading: document.getElementById('aiLoading'),
+            aiContent: document.getElementById('aiContent')
+        };
+
+        // --- INITIALIZATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            
+            // Синхронізація інпутів
+            els.auditDate.value = state.auditDate;
+            els.fieldNumber.value = state.fieldNumber;
+            els.cropName.value = state.cropName;
+            els.lowerLimit.value = state.lowerLimit;
+            els.upperLimit.value = state.upperLimit;
+            
+            updateLegendGradient();
+
+            // Ініціалізація карти
+            mapInstance = L.map('map', { zoomControl: false, attributionControl: false, fadeAnimation: false }).setView([48.3794, 31.1656], 6);
+            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: 'Tiles &copy; Esri',
+                maxZoom: 19
+            }).addTo(mapInstance);
+            L.control.attribution({ position: 'topright', prefix: false }).addTo(mapInstance);
+            stickerLayer = L.layerGroup().addTo(mapInstance);
+
+            setupEventListeners();
+        });
+
+        // --- EVENT LISTENERS ---
+        function setupEventListeners() {
+            els.btnImport.addEventListener('click', () => els.fileInput.click());
+            els.fileInput.addEventListener('change', (e) => processFile(e.target.files[0]));
+            
+            els.auditDate.addEventListener('change', (e) => state.auditDate = e.target.value);
+            els.fieldNumber.addEventListener('change', (e) => state.fieldNumber = e.target.value);
+            els.cropName.addEventListener('change', (e) => state.cropName = e.target.value);
+            
+            els.lowerLimit.addEventListener('change', (e) => {
+                state.lowerLimit = parseFloat(e.target.value) || 0;
+                els.legendMin.textContent = state.lowerLimit;
+                triggerRecalculation(false);
+            });
+            els.upperLimit.addEventListener('change', (e) => {
+                state.upperLimit = parseFloat(e.target.value) || 0;
+                els.legendMax.textContent = state.upperLimit;
+                triggerRecalculation(false);
+            });
+
+            els.btnToggleMode.addEventListener('click', () => {
+                state.auditMode = !state.auditMode;
+                els.btnToggleMode.textContent = state.auditMode ? 'Аудит' : 'Карта';
+                els.btnToggleMode.className = state.auditMode 
+                    ? 'px-4 py-2.5 rounded-lg text-[10px] font-black uppercase transition-all border bg-blue-600 border-blue-400 text-white' 
+                    : 'bg-transparent border-white/10 text-slate-400 px-4 py-2.5 rounded-lg text-[10px] font-black uppercase transition-all border';
+                els.legendTitle.textContent = state.auditMode ? 'Шкала Аудиту' : 'Шкала Врожайності';
+                updateLegendGradient();
+                triggerRecalculation(false);
+            });
+
+            els.btnSelectAll.addEventListener('click', () => {
+                state.selectedMachine = "all";
+                updateSidebarUI();
+                renderMap(false);
+            });
+
+            els.btnClearStickers.addEventListener('click', clearAllStickers);
+            els.btnAiAudit.addEventListener('click', callGeminiAI);
+            els.btnCloseModal.addEventListener('click', () => els.aiModal.style.display = 'none');
+        }
+
+        // --- CORE LOGIC ---
+        function triggerRecalculation(fitBounds = false) {
+            calculateMachineAnalysis();
+            updateSidebarUI();
+            renderMap(fitBounds);
+            updateBottomPanels();
+        }
+
+        function calculateMachineAnalysis() {
+            if (!state.geoData || !state.activeField || !state.machineField) return;
+            
+            const analysis = state.machines.map(mId => {
+                const allPoints = state.geoData.features.filter(f => String(f.properties[state.machineField]) === mId);
+                const validPoints = allPoints.filter(f => {
+                    const v = parseFloat(f.properties[state.activeField]);
+                    return !isNaN(v) && v >= state.lowerLimit && v <= state.upperLimit;
+                });
+                
+                const validVals = validPoints.map(f => parseFloat(f.properties[state.activeField]));
+
+                if (validVals.length < 2) return { id: mId, cv: null, avg: 0, count: allPoints.length, isValid: false };
+                
+                const avg = validVals.reduce((a, b) => a + b, 0) / validVals.length;
+                const squareDiffs = validVals.map(v => Math.pow(v - avg, 2));
+                const stdDev = Math.sqrt(squareDiffs.reduce((a, b) => a + b, 0) / validVals.length);
+                const cv = (stdDev / (avg || 1)) * 100;
+                
+                return { id: mId, cv, avg, count: validVals.length, isValid: true };
+            });
+
+            state.machineAnalysis = analysis.sort((a, b) => (b.cv || 0) - (a.cv || 0));
+
+            const valid = state.machineAnalysis.filter(m => m.isValid && m.count > 5);
+            if (valid.length === 0) {
+                state.fieldLeaders = { top: null, worst: null };
+            } else {
+                state.fieldLeaders = { 
+                    top: [...valid].sort((a,b) => a.cv - b.cv)[0], 
+                    worst: [...valid].sort((a,b) => b.cv - a.cv)[0] 
+                };
+            }
+        }
+
+        const getColor = (val, min, max) => {
+            const palette = state.auditMode ? AUDIT_PALETTE : RD_YL_GN;
+            let pos = Math.max(0, Math.min(1, (val - min) / (max - min || 1)));
+            let lower = palette[0], upper = palette[palette.length - 1];
+            for (let i = 0; i < palette.length - 1; i++) {
+                if (pos >= palette[i].val && pos <= palette[i+1].val) {
+                    lower = palette[i]; upper = palette[i+1]; break;
+                }
+            }
+            const segmentPos = (pos - lower.val) / (upper.val - lower.val || 1);
+            const h2r = h => h.substring(1).match(/.{2}/g).map(x => parseInt(x, 16));
+            const r2h = r => '#' + r.map(x => Math.round(x).toString(16).padStart(2, '0')).join('');
+            const c1 = h2r(lower.hex), c2 = h2r(upper.hex);
+            return r2h(c1.map((v, i) => v + (c2[i] - v) * segmentPos));
+        };
+
+        const getCountColor = (count) => {
+            const counts = state.machineAnalysis.map(m => m.count);
+            if(!counts.length) return '#fff';
+            const min = Math.min(...counts);
+            const max = Math.max(...counts);
+            return getColor(count, min, max);
+        };
+
+        function updateLegendGradient() {
+            const palette = state.auditMode ? AUDIT_PALETTE : RD_YL_GN;
+            els.legendBar.style.background = `linear-gradient(to right, ${palette.map(p => p.hex).join(', ')})`;
+        }
+
+        // --- FILE PROCESSING ---
+        async function processFile(file) {
+            if (!file) return;
+            try {
+                const buffer = await file.arrayBuffer();
+                let data = file.name.endsWith('.zip') ? await shp(buffer) : JSON.parse(new TextDecoder().decode(buffer));
+                const normalized = Array.isArray(data) ? data[0] : data;
+                if (!normalized.features || normalized.features.length === 0) return;
+                
+                const keys = Object.keys(normalized.features[0].properties);
+                const yieldKey = keys.find(k => k.toLowerCase().includes('yldt_ha')) || keys[0];
+                const mKey = keys.find(k => k.toLowerCase().match(/combine|machine|serial|v_id|id/)) || "";
+                
+                state.activeField = yieldKey; 
+                state.machineField = mKey;
+                
+                const archiveName = file.name.replace(/\.[^/.]+$/, "").replace("_raw_points", "");
+                state.fieldNumber = archiveName;
+                els.fieldNumber.value = archiveName;
+
+                const cropKey = keys.find(k => k.toLowerCase().match(/^crop$|crop_?name|culture|культура/));
+                if (cropKey) {
+                    const cropVals = normalized.features.map(f => f.properties[cropKey]).filter(v => v != null && String(v).trim() !== "");
+                    state.cropName = translateCrop(cropVals.length ? cropVals[0] : "");
+                } else {
+                    state.cropName = "";
+                }
+                els.cropName.value = state.cropName;
+
+                const dateKey = keys.find(k => k.toLowerCase() === 'timestamp') || 
+                                keys.find(k => k.toLowerCase() === 'gps_time') || 
+                                keys.find(k => k.toLowerCase().match(/date|time|дата|час/));
+
+                if (dateKey) {
+                    const dates = normalized.features
+                        .map(f => f.properties[dateKey])
+                        .filter(d => d != null)
+                        .map(d => {
+                            if (!isNaN(Number(d)) && String(d).trim() !== '') {
+                                let ts = Number(d);
+                                if (ts > 0 && ts < 100000000000) ts *= 1000;
+                                return ts;
+                            }
+                            return new Date(String(d)).getTime();
+                        })
+                        .filter(t => !isNaN(t) && t > 0);
+                    
+                    if (dates.length > 0) {
+                        const maxDate = new Date(Math.max(...dates));
+                        const yyyy = maxDate.getFullYear();
+                        const mm = String(maxDate.getMonth() + 1).padStart(2, '0');
+                        const dd = String(maxDate.getDate()).padStart(2, '0');
+                        state.auditDate = `${yyyy}-${mm}-${dd}`;
+                        els.auditDate.value = state.auditDate;
+                    }
+                }
+                
+                if (mKey) {
+                    const uniqueMachines = [...new Set(normalized.features.map(f => String(f.properties[mKey])))].sort();
+                    state.machines = uniqueMachines;
+                }
+                
+                state.geoData = normalized;
+                clearAllStickers();
+                
+                els.btnAiAudit.style.display = 'flex';
+                els.fieldStatsPanel.style.display = 'flex';
+                els.legendPanel.style.display = 'block';
+
+                triggerRecalculation(true);
+            } catch (e) { 
+                console.error(e);
+                alert("Помилка при обробці завантаженого файлу."); 
+            }
+        }
+
+        // --- MAP LOGIC ---
+        function renderMap(shouldFitBounds = false) {
+            if (!mapInstance || !state.geoData || !state.activeField) return;
+            if (geojsonLayer) mapInstance.removeLayer(geojsonLayer);
+            
+            const filteredFeatures = state.geoData.features.filter(f => {
+                const val = parseFloat(f.properties[state.activeField]);
+                const mMatch = state.selectedMachine === "all" || String(f.properties[state.machineField]) === state.selectedMachine;
+                return !isNaN(val) && val >= state.lowerLimit && val <= state.upperLimit && mMatch;
+            });
+
+            const vals = filteredFeatures.map(f => parseFloat(f.properties[state.activeField]));
+            const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+            let cv = 0;
+            if (vals.length > 0) {
+                const stdDev = Math.sqrt(vals.map(v => Math.pow(v - avg, 2)).reduce((a, b) => a + b, 0) / vals.length);
+                cv = (stdDev / (avg || 1)) * 100;
+            }
+            state.stats = { avg, count: filteredFeatures.length, cv };
+
+            geojsonLayer = L.geoJson({ type: "FeatureCollection", features: filteredFeatures }, {
+                pointToLayer: (f, latlng) => {
+                    const val = parseFloat(f.properties[state.activeField]);
+                    const mid = f.properties[state.machineField] || "Unknown";
+                    const color = getColor(val, state.lowerLimit, state.upperLimit);
+                    
+                    const rect = L.rectangle([[latlng.lat - 0.00004, latlng.lng - 0.00005], [latlng.lat + 0.00004, latlng.lng + 0.00005]], {
+                        fillColor: color, fillOpacity: 1, stroke: false, interactive: true
+                    });
+
+                    const tooltipContent = `<div class="custom-popup"><div class="popup-header">${escapeHtml(formatMachineName(mid))}</div><div class="popup-body"><span class="popup-value">${val.toFixed(2)}</span><span class="popup-unit">т/га</span></div></div>`;
+                    rect.bindTooltip(tooltipContent, { sticky: true, direction: 'right', className: 'map-tooltip-frame', offset: [15, 0], opacity: 1 });
+
+                    rect.on('click', (e) => {
+                        L.DomEvent.stopPropagation(e);
+                        addSticker(e.latlng, val, color);
+                    });
+
+                    return rect;
+                }
+            }).addTo(mapInstance);
+            
+            if (shouldFitBounds && filteredFeatures.length > 0) mapInstance.fitBounds(geojsonLayer.getBounds());
+            updateBottomPanels();
+        }
+
+        function addSticker(latlng, value, color) {
+            if (!stickerLayer) return;
+            
+            const featureGroup = L.featureGroup().addTo(stickerLayer);
+
+            const dotIcon = L.divIcon({
+                className: 'dot-marker-icon', html: `<div class="dot-marker"></div>`, iconSize: [6, 6], iconAnchor: [3, 3]
+            });
+            L.marker(latlng, { icon: dotIcon, interactive: false }).addTo(featureGroup);
+
+            const stickerIcon = L.divIcon({
+                className: 'custom-sticker-icon',
+                html: `<div class="yield-sticker" style="border-left: 2px solid ${color}">
+                         <div class="sticker-inner">
+                           <span class="sticker-val">${value.toFixed(2)}</span>
+                         </div>
+                       </div>`,
+                iconSize: null, iconAnchor: [-8, 12] 
+            });
+
+            const marker = L.marker(latlng, { icon: stickerIcon }).addTo(featureGroup);
+            
+            state.hasStickers = true;
+            els.btnClearStickers.style.display = 'flex';
+
+            marker.on('contextmenu', (e) => {
+                L.DomEvent.stopPropagation(e);
+                stickerLayer.removeLayer(featureGroup);
+                checkStickersCount();
+            });
+        }
+
+        function clearAllStickers() {
+            if (stickerLayer) {
+                stickerLayer.clearLayers();
+                state.hasStickers = false;
+                els.btnClearStickers.style.display = 'none';
+            }
+        }
+
+        function checkStickersCount() {
+            if (stickerLayer) {
+                const layersCount = stickerLayer.getLayers().length;
+                state.hasStickers = layersCount > 0;
+                els.btnClearStickers.style.display = state.hasStickers ? 'flex' : 'none';
+            }
+        }
+
+        // --- UI UPDATES ---
+        function updateSidebarUI() {
+            els.btnSelectAll.className = `px-2.5 py-0.5 rounded text-[8px] font-black uppercase ${state.selectedMachine === "all" ? 'bg-[#10b981] text-black shadow-lg shadow-green-500/20' : 'bg-white/5 text-slate-400'}`;
+
+            if (state.geoData && state.fieldLeaders.worst) {
+                els.worstLeaderContainer.style.display = 'flex';
+                els.worstLeaderText.textContent = `Критично: Unit #${formatMachineName(state.fieldLeaders.worst.id)}`;
+                els.worstLeaderValue.textContent = `${state.fieldLeaders.worst.cv?.toFixed(1)}%`;
+            } else {
+                els.worstLeaderContainer.style.display = 'none';
+            }
+
+            let html = '';
+            state.machineAnalysis.forEach(m => {
+                const isSelected = state.selectedMachine === m.id;
+                const bgClass = isSelected ? 'bg-[#7c3aed]/10 border-l-4 border-l-[#7c3aed]' : 'border-l-4 border-l-transparent';
+                const countColor = getCountColor(m.count);
+                const avgColor = m.isValid ? getColor(m.avg, state.lowerLimit, state.upperLimit) : '#666';
+                const cvColorClass = m.cv > 30 ? 'text-[#ff0000]' : m.cv > 20 ? 'text-orange-400' : 'text-[#00ff00]';
+                
+                html += `
+                    <div data-machine-id="${escapeHtml(m.id)}" class="machine-row px-4 py-3 flex items-center justify-between cursor-pointer border-b border-white/5 hover:bg-white/[0.03] transition-colors ${bgClass}">
+                        <div class="flex flex-col min-w-0 flex-1">
+                            <span class="text-slate-500 font-black text-[8px] uppercase tracking-wider block mb-0.5">Unit</span> 
+                            <span class="text-white font-bold text-[11px] truncate block">${escapeHtml(formatMachineName(m.id))}</span>
+                        </div>
+                        <div class="flex items-center gap-4">
+                            <div class="flex items-baseline gap-1 min-w-[50px] justify-end">
+                                <span class="text-[10px] font-black uppercase" style="color: ${countColor}">${m.count}</span>
+                            </div>
+                            <div class="flex items-baseline gap-1 min-w-[55px] justify-end">
+                                <span class="text-[13px] font-black" style="color: ${avgColor}">${m.isValid ? m.avg.toFixed(2) : '0.00'}</span>
+                            </div>
+                            <div class="flex items-baseline gap-1 min-w-[50px] justify-end">
+                                <span class="text-[12px] font-black ${cvColorClass}">${m.cv ? `${m.cv.toFixed(1)}%` : 'N/A'}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            els.machineList.innerHTML = html;
+        }
+
+        function selectMachine(id) {
+            state.selectedMachine = id;
+            updateSidebarUI();
+            renderMap(false);
+        }
+
+        // Делегований обробник кліків замість inline onclick з атрибутів (уникає ін'єкції через ID техніки з файлу)
+        document.getElementById('machineList').addEventListener('click', (e) => {
+            const row = e.target.closest('.machine-row');
+            if (row) selectMachine(row.dataset.machineId);
+        });
+
+        function updateBottomPanels() {
+            els.statsAvg.textContent = state.stats.avg.toFixed(2);
+            els.statsCv.textContent = state.stats.cv.toFixed(1) + '%';
+            els.statsCv.className = `text-sm font-black ${state.stats.cv > 30 ? 'text-red-400' : state.stats.cv > 20 ? 'text-orange-400' : 'text-[#00ff00]'}`;
+        }
+
+        // --- AI LOGIC (Exponential Backoff) ---
+        const fetchWithBackoff = async (url, options, maxRetries = 5) => {
+            let delay = 1000;
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.ok) return await response.json();
+                    if (response.status === 429 || (response.status >= 500 && response.status < 600)) {
+                        throw new Error(`Помилка сервера: ${response.status}`);
+                    } else {
+                        const errData = await response.json().catch(() => ({}));
+                        throw new Error(errData.error?.message || `Помилка запиту: ${response.status}`);
+                    }
+                } catch (error) {
+                    if (i === maxRetries - 1) throw error;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+        };
+
+        async function callGeminiAI() {
+            if (!state.geoData) return;
+            
+            els.aiModal.style.display = 'flex';
+            els.aiContent.innerHTML = '';
+            els.aiLoading.style.display = 'flex';
+            
+            els.btnAiAudit.querySelector('.icon-normal').classList.add('hidden');
+            els.btnAiAudit.querySelector('.icon-loading').classList.remove('hidden');
+            els.btnAiAudit.disabled = true;
+
+            const machineStatsString = state.machineAnalysis
+                .filter(m => m.isValid)
+                .map(m => `Unit **${formatMachineName(m.id)}**: Середня ${m.avg.toFixed(2)}, CV ${m.cv.toFixed(1)}%, Точок ${m.count}`)
+                .join('\n');
+
+            const prompt = `ВИКОНАЙ ТЕХНІЧНИЙ АУДИТ ТА ВИДАЙ ПРИПИСИ У ФОРМАТІ:
+### Результати технічного аудиту парку комбайнів
+
+**Дата роботи:** ${state.auditDate}
+**Номер поля:** ${state.fieldNumber}
+**Культура:** ${state.cropName || 'не визначено'}
+
+| Unit ID | Count (Точок) | Урожайність (т/га) | CV % | Status | Action |
+|---|---|---|---|---|---|
+(Таблиця з усіма юнітами)
+
+### Технічний висновок
+(Загальний опис стану парку, CV парку ${state.stats.cv.toFixed(1)}%, культура: ${state.cropName || 'не визначено'})
+
+1. **Критична помилка**: (Детально про юніт з найвищим CV)
+2. **Помилка вимірювання**: (Про юніти, що потребують калібрування)
+3. **Рекомендація**: (Фінальний припис)
+
+Дані для аналізу:
+Дата роботи: ${state.auditDate}
+Номер поля: ${state.fieldNumber}
+Культура: ${state.cropName || 'не визначено'}
+Загальна середня: ${state.stats.avg.toFixed(2)} т/га
+Статистика по юнітах:
+${machineStatsString}
+
+Status може бути: ДЕФЕКТОВКА, ПЕРЕВІРКА, КАЛІБРУВАННЯ, OK.`;
+
+            const systemInstructionText = "Ти автоматизований модуль технічного аудиту. ЗАБОРОНЕНО використовувати привітання. ТИ МУСИШ обов'язково вивести вказані параметри: Дата роботи, Номер поля, Культура відразу під головним заголовком звіту. Використовуй тільки вказаний формат заголовків (###) та списків. Відповідай українською мовою.";
+
+            // Запит іде через серверний проксі (Netlify Function), а не напряму в Google API.
+            // Ключ API зберігається тільки на сервері (env variable), у браузер ніколи не потрапляє.
+            const requestUrl = AI_PROXY_URL;
+            const requestOptions = {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    prompt: prompt,
+                    systemInstruction: systemInstructionText
+                })
+            };
+
+            try {
+                const result = await fetchWithBackoff(requestUrl, requestOptions);
+                const text = result.text || result.candidates?.[0]?.content?.parts?.[0]?.text || "Помилка формування технічного висновку.";
+                renderAiTextToHTML(text);
+            } catch (error) {
+                els.aiContent.innerHTML = `<div class="text-red-400">Не вдалося завантажити аналіз AI: ${escapeHtml(error.message)}. Будь ласка, перевірте налаштування мережі або спробуйте пізніше.</div>`;
+            } finally { 
+                els.aiLoading.style.display = 'none';
+                els.btnAiAudit.querySelector('.icon-normal').classList.remove('hidden');
+                els.btnAiAudit.querySelector('.icon-loading').classList.add('hidden');
+                els.btnAiAudit.disabled = false;
+            }
+        }
+
+        function renderStatusBadge(status) {
+            const s = (status || "").toUpperCase().trim();
+            if (s.includes("ДЕФЕКТОВКА")) return `<span class="bg-red-500/20 text-red-400 border border-red-500/30 px-2 py-0.5 rounded text-[9px] font-black uppercase shadow-[0_0_10px_rgba(239,68,68,0.2)]">ДЕФЕКТОВКА</span>`;
+            if (s.includes("ПЕРЕВІРКА")) return `<span class="bg-orange-500/20 text-orange-400 border border-orange-500/30 px-2 py-0.5 rounded text-[9px] font-black uppercase shadow-[0_0_10px_rgba(249,115,22,0.2)]">ПЕРЕВІРКА</span>`;
+            if (s.includes("КАЛІБРУВАННЯ")) return `<span class="bg-yellow-500/20 text-yellow-400 border border-yellow-500/30 px-2 py-0.5 rounded text-[9px] font-black uppercase shadow-[0_0_10px_rgba(234,179,8,0.2)]">КАЛІБРУВАННЯ</span>`;
+            if (s.includes("OK")) return `<span class="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded text-[9px] font-black uppercase shadow-[0_0_10px_rgba(16,185,129,0.2)]">OK</span>`;
+            return `<span class="text-slate-500 text-[9px] font-bold uppercase">${escapeHtml(status)}</span>`;
+        }
+
+        // Global arrays to hold export data securely
+        window.exportDataStore = [];
+
+        window.exportExcel = function(idx) {
+            const data = window.exportDataStore[idx];
+            if(!data) return;
+            const BOM = "\uFEFF";
+            const csvRows = [data.headers.join(";")];
+            data.body.forEach(row => csvRows.push(row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(";")));
+            const blob = new Blob([BOM + csvRows.join("\n")], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `Harvest_Audit_Report_${state.fieldNumber || 'Field'}_${state.auditDate}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        };
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = String(str ?? '');
+            return div.innerHTML;
+        }
+
+        function renderAiTextToHTML(text) {
+            window.exportDataStore = []; // reset store
+            const blocks = [];
+            let currentBlock = { type: 'text', content: [] };
+            let inCode = false;
+
+            const lines = text.split('\n');
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                const trimmed = line.trim();
+
+                if (trimmed.startsWith('```')) {
+                    if (inCode) {
+                        inCode = false;
+                        blocks.push({ type: 'code', content: currentBlock.content.join('\n') });
+                        currentBlock = { type: 'text', content: [] };
+                    } else {
+                        if (currentBlock.content.length > 0) blocks.push({ type: 'text', content: currentBlock.content.join('\n') });
+                        inCode = true;
+                        currentBlock = { type: 'code', content: [] };
+                    }
+                    continue;
+                }
+
+                if (inCode) {
+                    currentBlock.content.push(line);
+                    continue;
+                }
+
+                if (trimmed.startsWith('### ')) {
+                    if (currentBlock.content.length > 0) blocks.push({ type: 'text', content: currentBlock.content.join('\n') });
+                    blocks.push({ type: 'header', content: trimmed.substring(4) });
+                    currentBlock = { type: 'text', content: [] };
+                    continue;
+                }
+
+                if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+                    if (currentBlock.type !== 'table') {
+                        if (currentBlock.content.length > 0) blocks.push({ type: currentBlock.type, content: currentBlock.content.join('\n') });
+                        currentBlock = { type: 'table', content: [trimmed] };
+                    } else {
+                        currentBlock.content.push(trimmed);
+                    }
+                    continue;
+                }
+
+                if (currentBlock.type === 'table') {
+                    blocks.push({ type: 'table', content: currentBlock.content.join('\n') });
+                    currentBlock = { type: 'text', content: [line] };
+                } else {
+                    currentBlock.content.push(line);
+                }
+            }
+            if (currentBlock.content.length > 0) {
+                blocks.push({ type: currentBlock.type, content: currentBlock.content.join('\n') });
+            }
+
+            let htmlOutput = '';
+
+            blocks.forEach((block, i) => {
+                if (block.type === 'header') {
+                    htmlOutput += `<h3 class="text-[#7c3aed] font-black text-sm uppercase tracking-widest mt-8 mb-4 border-l-4 border-[#7c3aed] pl-4">${escapeHtml(block.content)}</h3>`;
+                } else if (block.type === 'code') {
+                    htmlOutput += `<pre class="bg-black/50 p-4 rounded-lg my-4 font-mono text-xs overflow-x-auto border border-white/5">${escapeHtml(block.content)}</pre>`;
+                } else if (block.type === 'table') {
+                    const rows = block.content.trim().split('\n');
+                    if (rows.length > 1 && rows[1].includes('|--')) {
+                        const headers = rows[0].split('|').filter(h => h.trim()).map(h => h.trim());
+                        const body = rows.slice(2).map(row => row.split('|').filter(c => c.trim()).map(c => c.trim()));
+                        
+                        const dataIdx = window.exportDataStore.length;
+                        window.exportDataStore.push({ headers, body });
+
+                        let tableHtml = `
+                        <div class="my-6 overflow-x-auto rounded-2xl border border-white/10 bg-black/40 shadow-2xl">
+                            <div class="p-4 border-b border-white/5 flex justify-between items-center bg-white/[0.02]">
+                                <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Таблиця результатів аудиту</span>
+                                <button onclick="exportExcel(${dataIdx})" class="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-black uppercase tracking-wider transition-all active:scale-95">
+                                    <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16v1a3 3 0 003 3h12a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                                    Експорт в Excel
+                                </button>
+                            </div>
+                            <table class="w-full text-left text-[12px]">
+                                <thead>
+                                    <tr class="bg-white/5 border-b border-white/10">`;
+                        headers.forEach(h => { tableHtml += `<th class="p-4 font-black uppercase text-slate-400 tracking-tight">${escapeHtml(h)}</th>`; });
+                        tableHtml += `</tr></thead><tbody>`;
+                        
+                        body.forEach(row => {
+                            tableHtml += `<tr class="border-b border-white/5 last:border-0 hover:bg-white/[0.02] transition-colors">`;
+                            row.forEach((cell, ci) => {
+                                const header = (headers[ci] || "").toUpperCase();
+                                if (header === "STATUS") tableHtml += `<td class="p-4">${renderStatusBadge(cell)}</td>`;
+                                else if (header.includes("COUNT") || header.includes("УРОЖАЙНІСТЬ")) tableHtml += `<td class="p-4 font-mono text-[11px] text-slate-500">${escapeHtml(cell)}</td>`;
+                                else if (header.includes("CV %")) tableHtml += `<td class="p-4 font-black text-white">${escapeHtml(cell)}</td>`;
+                                else tableHtml += `<td class="p-4 text-slate-300">${escapeHtml(cell)}</td>`;
+                            });
+                            tableHtml += `</tr>`;
+                        });
+                        tableHtml += `</tbody></table></div>`;
+                        htmlOutput += tableHtml;
+                    } else {
+                        htmlOutput += `<pre class="bg-black/50 p-4 rounded-lg my-4 font-mono text-xs overflow-x-auto border border-white/5">${escapeHtml(block.content)}</pre>`;
+                    }
+                } else {
+                    if (block.content.trim()) {
+                        const formattedText = block.content.split('**').map((sub, si) => si % 2 === 1 ? `<strong class="text-white font-bold">${escapeHtml(sub)}</strong>` : escapeHtml(sub)).join('');
+                        htmlOutput += `<div class="whitespace-pre-line mb-4 text-slate-400 leading-relaxed">${formattedText}</div>`;
+                    }
+                }
+            });
+
+            els.aiContent.innerHTML = htmlOutput;
+        }
+    </script>
+</body>
+</html>
